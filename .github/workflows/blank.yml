@@ -1,0 +1,86 @@
+name: Build AURA APK
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Arrange files
+        run: |
+          P=app/src/main/java/com/aura/assistant
+          mkdir -p $P/ai $P/data $P/ui $P/voice app/src/main/res/values app/src/main/res/drawable gradle/wrapper
+          for f in AuraApp AuraListenService AuraNotificationListener AuraViewModel MainActivity ReminderWorker; do mv $f.kt $P/; done
+          for f in AnthropicClient AuraBrain ToolRegistry; do mv $f.kt $P/ai/; done
+          for f in Db Stores; do mv $f.kt $P/data/; done
+          for f in ChatScreen Orb SettingsScreen TasksScreen Theme; do mv $f.kt $P/ui/; done
+          mv Voice.kt $P/voice/
+          mv AndroidManifest.xml app/src/main/
+          mv themes.xml app/src/main/res/values/
+          mv ic_aura.xml app/src/main/res/drawable/
+          mv gradle-wrapper.jar gradle-wrapper.properties gradle/wrapper/
+          cat > build.gradle.kts <<'EOF'
+          plugins {
+              id("com.android.application") version "8.7.3" apply false
+              id("org.jetbrains.kotlin.android") version "2.0.21" apply false
+              id("org.jetbrains.kotlin.plugin.compose") version "2.0.21" apply false
+              id("com.google.devtools.ksp") version "2.0.21-1.0.28" apply false
+          }
+          EOF
+          cat > app/build.gradle.kts <<'EOF'
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+              id("org.jetbrains.kotlin.plugin.compose")
+              id("com.google.devtools.ksp")
+          }
+          android {
+              namespace = "com.aura.assistant"
+              compileSdk = 35
+              defaultConfig {
+                  applicationId = "com.aura.assistant"
+                  minSdk = 29
+                  targetSdk = 35
+                  versionCode = 1
+                  versionName = "1.0"
+              }
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions { jvmTarget = "17" }
+              buildFeatures { compose = true }
+              packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+          }
+          dependencies {
+              implementation("androidx.core:core-ktx:1.13.1")
+              implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+              implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+              implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+              implementation("androidx.activity:activity-compose:1.9.3")
+              implementation(platform("androidx.compose:compose-bom:2024.12.01"))
+              implementation("androidx.compose.ui:ui")
+              implementation("androidx.compose.ui:ui-graphics")
+              implementation("androidx.compose.material3:material3")
+              implementation("androidx.compose.material:material-icons-extended")
+              implementation("androidx.room:room-runtime:2.6.1")
+              implementation("androidx.room:room-ktx:2.6.1")
+              ksp("androidx.room:room-compiler:2.6.1")
+              implementation("androidx.work:work-runtime-ktx:2.9.1")
+              implementation("androidx.security:security-crypto:1.1.0-alpha06")
+              implementation("com.squareup.okhttp3:okhttp:4.12.0")
+              implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+          }
+          EOF
+      - name: Build debug APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AURA-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
